@@ -8,6 +8,8 @@
 const { PermissionFlagsBits, EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const ui = require('../utils/ui');
 const logger = require('../utils/logger');
+const { cleanEmbed, kv } = require('../embeds/factories/clean');
+const { icon } = require('../utils/iconMap');
 
 let Ticket = null;
 try { Ticket = require('../database/models/Ticket'); } catch (_) { Ticket = null; }
@@ -65,15 +67,25 @@ async function sendTranscript(client, channel, ticketDoc, closerUser, messages) 
   }).catch((err) => logger.warn(`closeall transcript post failed: ${err.message}`));
 }
 
-async function dmTicketOwner(client, guild, userId, channelName) {
+async function dmTicketOwner(client, guild, userId, closerUser, channelName) {
   if (!userId) return false;
   try {
     const user = await client.users.fetch(userId);
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOR)
-      .setTitle('Your Ticket Was Closed')
-      .setDescription(`Your ticket was closed. If you think it was a mistake, open a new one.`)
-      .setTimestamp(new Date());
+    const embed = cleanEmbed({
+      client,
+      palette: 'ERROR',
+      title: '🔒 Ticket Closed',
+      description: 'Your ticket was closed. If you think it was a mistake, open a new one.',
+      thumbnail: guild.iconURL?.({ size: 128 }) || require('../utils/iconMap').iconUrl('BTN_CLOSE'),
+      fields: [
+        kv('Server', [guild.name]),
+        kv('Closed By', [closerUser.tag]),
+        kv('Time', [`<t:${Math.floor(Date.now() / 1000)}:f>`]),
+      ],
+      moduleName: 'Tickets',
+      gif: false,
+      timestamp: new Date(),
+    });
     await user.send({ embeds: [embed] });
     return true;
   } catch (_) {
@@ -129,7 +141,7 @@ async function execute(message) {
       }
 
       const ownerId = t.userId || t.doc?.userId;
-      if (await dmTicketOwner(message.client, guild, ownerId, channel?.name)) dmed++;
+      if (await dmTicketOwner(message.client, guild, ownerId, message.author, channel?.name)) dmed++;
 
       await sendTranscript(message.client, channel, t.doc, message.author, msgs);
 
