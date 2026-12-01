@@ -26,7 +26,17 @@ async function findOpenTickets(guild) {
     return rows.map((t) => ({ doc: t, channelId: t.channelId, userId: t.userId }));
   }
   const channels = guild.channels.cache.filter((c) => c.name?.startsWith('ticket-'));
-  return channels.map((c) => ({ doc: null, channelId: c.id, userId: null }));
+  const me = guild.members.me?.id;
+  return channels.map((c) => ({ doc: null, channelId: c.id, userId: _guessOwnerId(c, guild, me) }));
+}
+
+/** No database? Guess the ticket opener from the channel's own permission overwrites
+ *  (every ticket channel grants its opener a personal View Channel override). */
+function _guessOwnerId(channel, guild, botId) {
+  const overwrite = channel.permissionOverwrites?.cache
+    ?.filter((o) => o.type === 1 && o.id !== guild.roles.everyone.id && o.id !== botId)
+    ?.first();
+  return overwrite?.id || null;
 }
 
 async function sendTranscript(client, channel, ticketDoc, closerUser, messages) {
@@ -62,7 +72,7 @@ async function dmTicketOwner(client, guild, userId, channelName) {
     const embed = new EmbedBuilder()
       .setColor(EMBED_COLOR)
       .setTitle('Your Ticket Was Closed')
-      .setDescription(`Your support ticket${channelName ? ` (**#${channelName}**)` : ''} in **${guild.name}** has been closed.\nIf you still need help, feel free to open a new one.`)
+      .setDescription(`Your ticket was closed. If you think it was a mistake, open a new one.`)
       .setTimestamp(new Date());
     await user.send({ embeds: [embed] });
     return true;
