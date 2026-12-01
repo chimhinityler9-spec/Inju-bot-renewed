@@ -10,7 +10,12 @@ const Ticket = require('../database/models/Ticket');
 const Log = require('../database/models/Log');
 const config = require('../config/bot');
 const theme = require('../utils/theme');
-const { hasAnyStaffRole, hasRole, ROLES } = require('../config/roles');
+const { hasAnyStaffRole, hasRole, ROLES, STAFF_ROLES } = require('../config/roles');
+
+/** Staff role IDs that actually exist in this guild (role IDs from Railway env vars). */
+function _existingStaffRoleIds(guild) {
+  return STAFF_ROLES.filter((id) => id && guild.roles.cache.has(id));
+}
 const logger = require('../utils/logger');
 const ui = require('../utils/ui');
 
@@ -463,11 +468,13 @@ module.exports = {
             ticketUserId = t?.userId ?? null;
           }
 
-          // Build overwrite list
+          // Build overwrite list — hide the ticket from every other staff role,
+          // but always keep the person claiming it, whichever staff role they hold.
           const overwrites = [
             { id: guild.id,                  deny:  [PermissionFlagsBits.ViewChannel] },
             { id: client.user.id,            allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageChannels] },
-            { id: ROLES.FOUNDER,             allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages] },
+            ..._existingStaffRoleIds(guild).map((id) => ({ id, deny: [PermissionFlagsBits.ViewChannel] })),
+            { id: interaction.user.id,        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages] },
           ];
 
           if (ticketUserId) {
@@ -504,7 +511,7 @@ module.exports = {
               title: `${icon('BTN_CLOSE')}  Ticket Claimed & Frozen`,
               description:
                 `This ticket has been **claimed** by <@${interaction.user.id}>.\n\n` +
-                `${icon('STATUS_WARNING')} The ticket is now **frozen** — only **Founders** can message or take action.\n` +
+                `${icon('STATUS_WARNING')} The ticket is now **frozen** — only <@${interaction.user.id}> can message or take action. Other staff no longer have access.\n` +
                 (includeUser
                   ? `${icon('BTN_STATUS')} The ticket owner **can** still view this channel.`
                   : `${icon('STATUS_ERROR')} The ticket owner **cannot** see this channel.`),
@@ -519,9 +526,9 @@ module.exports = {
         // ── Ticket: unclaim ───────────────────────────────────────────────────
         if (customId === 'ticket_unclaim') {
           const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-          if (!member || !hasRole(member, ROLES.FOUNDER)) {
+          if (!member || !hasAnyStaffRole(member)) {
             return interaction.reply({
-              embeds: [ui.error(client, 'Permission Denied', 'Only Founders can unclaim a ticket.')],
+              embeds: [ui.error(client, 'Permission Denied', 'Only staff can unclaim a ticket.')],
               ephemeral: true,
             });
           }
@@ -544,8 +551,8 @@ module.exports = {
           if (ticketUserId) {
             overwrites.push({ id: ticketUserId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] });
           }
-          if (config.supportRoleId) {
-            overwrites.push({ id: config.supportRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ReadMessageHistory] });
+          for (const id of _existingStaffRoleIds(guild)) {
+            overwrites.push({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ReadMessageHistory] });
           }
 
           await interaction.channel.permissionOverwrites.set(overwrites).catch(() => {});
