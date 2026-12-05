@@ -9,8 +9,11 @@ const BOT_NAME      = 'BADDIES BOT';  // shown in the footer as "<BOT_NAME> SYST
 const SERVER_EMOJI  = '';         // optional emoji before the server name ('' = none)
 const BULLET        = '▼';
 const EMBED_COLOR   = 0x0b0b0f;   // near-black, matches the dark card
-const BANNER_GIF    =
-  'https://media.discordapp.net/attachments/1388640751101149399/1550588397683212378/a_8f99691930d32be6beff0119641af521.gif?ex=6ac69c7a&is=6ac54afa&hm=e965d84eecc9c36d59d33bffa30254d65b3977978cc4c98c95839fe54ea6455c&width=512&height=180&';
+// Expired Discord links break silently in embeds, so this reuses the same
+// always-valid GIF pool as +help instead of one hardcoded link.
+function getBannerGif() {
+  return require('../embeds/tokens/gifs').randomGif();
+}
 
 /* Converts plain letters to bold-italic sans (𝘼𝙨𝙩𝙧𝙖𝙡) for the stylised server name. */
 function fancy(text) {
@@ -52,11 +55,13 @@ function buildWelcome(member, { invitedBy = 'Unknown', inviteCode = 'Unknown' } 
     .setColor(EMBED_COLOR)
     .setDescription(description)
     .setThumbnail(thumbnail)
-    .setImage(BANNER_GIF)
     .setFooter({
       text: `${BOT_NAME} SYSTEM • ${serverTag(guild)}`,
       iconURL: guild.iconURL({ extension: 'png', size: 64 }) ?? undefined,
     });
+
+  const banner = getBannerGif();
+  if (banner) embed.setImage(banner);
 
   return {
     content: `Welcome <@${user.id}>!`,
